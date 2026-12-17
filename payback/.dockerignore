@@ -1,0 +1,6 @@
+*
+!package*.json
+!public/**
+!report.sql
+!server.js
+!ledger.js

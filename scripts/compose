@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+export ROUTER_DIR="$(CDPATH='' cd "$(dirname "$0")/.." && pwd)"
+: "${SUB2API_DIR:?Set SUB2API_DIR to the existing Compose project directory}"
+cd "$SUB2API_DIR"
+exec docker compose -f "${SUB2API_FILE:-docker-compose.yml}" -f "$ROUTER_DIR/compose.router.yaml" "$@"

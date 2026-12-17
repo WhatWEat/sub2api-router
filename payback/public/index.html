@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plus 回本看板 · Sub2API</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%23097468'/%3E%3Cpath d='M20 8V32M8 20H32' stroke='white' stroke-width='6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+<div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="10" fill="#10796d"/><path d="M8 22v-5m8 5V10m8 12v-9" stroke="white" stroke-width="3.6" stroke-linecap="round"/></svg>Plus 账本</div>
+<nav><a href="/admin/accounts">返回 Sub2API <span>↗</span></a></nav>
+</div></header>
+<section class="wrap" id="gate"><div class="panel gate"><h2 id="gateTitle">正在验证管理员身份…</h2><p id="gateMsg"></p><div hidden id="actions"><a href="/login" target="_blank" rel="noopener" class="btn primary">登录 Sub2API ↗</a> <button id="retry">重新验证</button></div></div></section>
+<main class="wrap" hidden>
+<div class="heading"><div><h1>回本与缓存损耗</h1><div class="sub"><i id="dot"></i><span id="stamp" aria-live="polite"></span><button id="refresh" title="刷新数据" aria-label="刷新数据">↻</button></div></div>
+<div class="actions"><button id="help">计算说明</button><button id="edit">编辑成本</button><button id="add" class="primary">＋ 追加投入</button></div></div>
+<section id="stats"></section>
+<section id="peak" class="panel" hidden></section>
+<div class="insights">
+<section class="panel chart"><div class="row"><h2>用量走势</h2><div class="switch" id="period"><button data-p="24" class="selected">24 小时</button><button data-p="7">7 天</button></div></div>
+<div class="legend" id="legend"></div><div id="plot"></div></section>
+<section class="panel projection" id="projection"></section>
+</div>
+<section class="panel ledger">
+<div id="tabs" class="row"><div><button data-t="accounts" class="chosen">账号进度</button><button data-t="events">切号记录</button></div><button id="csv">↓ 导出 CSV</button></div>
+<div class="filters"><select id="scope" aria-label="账号范围"><option value="all">全部账号</option><option value="pending">待录入</option><option value="active">未删除</option><option value="done">已回本</option><option value="open">未回本</option><option value="A">Plus-A</option><option value="C">Plus-C</option><option value="none">未进 A/C</option><option value="past">已删除</option></select><input type="search" id="search" placeholder="搜索编号或名称" aria-label="搜索编号或名称"><select id="order" aria-label="排序"><option value="net">按有效用量</option><option value="loss">按损耗金额</option><option value="pct">按损耗比例</option><option value="id">按账号编号</option><option value="last">按最近使用</option></select><span id="count"></span></div>
+<div id="list"></div>
+</section>
+<footer>北京时间 · 金额为 Sub2API 记账美元 · 损耗及有效用量均为估算值</footer>
+</main>
+<dialog id="modal"><div class="row"><h2 id="modalTitle"></h2><button id="close" aria-label="关闭">×</button></div><div id="body"></div></dialog>
+</body></html>

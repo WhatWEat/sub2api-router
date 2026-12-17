@@ -1,0 +1,28 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .work
+archive=.work/sub2api-v0.2.29.tar.gz
+if ! test -f "$archive"; then
+  curl --retry 3 -fsSL https://codeload.github.com/Wei-Shaw/sub2api/tar.gz/refs/tags/v0.2.29 -o "$archive.part"
+  mv "$archive.part" "$archive"
+fi
+echo "c2cc164047c51848bfa2c0dd6733f4e2a73b8ce26d82b3cf20d5d393d72fa055  $archive" | sha256sum -c -
+dir=$(mktemp -d "$PWD/.work/source.XXXXXXXX")
+tar -xzf "$archive" -C "$dir" --strip-components=1
+patch -d "$dir" --batch --fuzz=0 -p1 < router/sub2api.patch
+cp -R router/overlay/backend "$dir/"
+echo "Patched tree: $dir"
+case "${1:-image}" in
+  prepare) exit ;;
+  test)
+    mkdir -p .work/cache
+    docker run --rm --cpus=2 --memory=4200m -v "$dir:/src:ro" -v "$PWD/.work/cache:/cache" \
+      -v "$PWD/tests/go.sh:/check.sh:ro" golang:1.27.5-alpine sh /check.sh ;;
+  image)
+    docker build --build-arg VERSION=0.2.29 --build-arg COMMIT=router-v1 \
+      --build-arg GOPROXY="${GOPROXY:-https://proxy.golang.org,direct}" \
+      --build-arg GOSUMDB="${GOSUMDB:-sum.golang.org}" \
+      -t sub2api-router:0.2.29 "$dir" ;;
+  *) echo "Usage: scripts/build [prepare|test|image]" >&2; exit 2 ;;
+esac

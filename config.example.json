@@ -1,0 +1,18 @@
+{
+  "origin": "https://api.example.com",
+  "owner": 101,
+  "group_a": 201,
+  "group_c": 202,
+  "group_pro": 203,
+  "model": "gpt-6.3-astra",
+  "enable_peak": true,
+  "sticky_seconds": 21600,
+  "return_usd": 35,
+  "hold_seconds": 300,
+  "five_hour_usd": 17.77,
+  "week_usd": 112.45,
+  "usd_per_cny": 10,
+  "uncached_per_million": 8,
+  "cached_per_million": 0.4,
+  "idle_weight": 0.48
+}

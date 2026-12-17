@@ -1,0 +1,4 @@
+# Unified diffs need literal leading spaces, including on empty context lines.
+*.patch text eol=lf whitespace=-blank-at-eol,-space-before-tab
+*.sh text eol=lf
+scripts/* text eol=lf

@@ -1,0 +1,35 @@
+services:
+  sub2api:
+    image: sub2api-router:0.2.29
+    pull_policy: never
+    env_file:
+      - ${ROUTER_DIR:?run scripts/compose}/.runtime/router.env
+  payback:
+    build: ${ROUTER_DIR:?run scripts/compose}/payback
+    env_file:
+      - ${ROUTER_DIR:?run scripts/compose}/.runtime/payback.env
+    environment:
+      PGHOST: postgres
+      PGUSER: payback_reader
+      PGDATABASE: ${POSTGRES_DB:-sub2api}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports: ["127.0.0.1:18086:8080"]
+    networks: [sub2api-network]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    logging:
+      driver: local
+      options:
+        max-size: "5m"
+        max-file: "2"
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 5s
