@@ -25,11 +25,21 @@ history AS (
  sum(n) AS tokens,sum(c) cached,count(*) FILTER(WHERE switched) switches,
  extract(epoch FROM max(t))::bigint AS last
  FROM final GROUP BY uid,account_id,hr
+), forecast AS (
+ SELECT d.*,f.bill,f.waste,f.hits,f.inputs,f.switches,f.recent
+ FROM payback.forecast_demand() d LEFT JOIN (
+   SELECT gid,sum(gross) bill,sum(loss) waste,sum(c) hits,sum(n) inputs,
+          count(*) FILTER(WHERE switched) switches,(array_agg(uid ORDER BY t DESC,id DESC))[1] recent
+   FROM final WHERE t BETWEEN now()-interval '5 hours' AND now()
+   GROUP BY gid
+ ) f ON f.gid=d.gid
 ), changes AS (
  SELECT uid,src,origin,gid,extract(epoch FROM t)::bigint AS ts,n,c,round(gap,1) gap,gross,loss,full_loss,
  next_uid=uid AND next_hit>0.5 AS confirmed FROM final WHERE switched ORDER BY t DESC,id DESC LIMIT 500
 )
 SELECT json_build_object(
+ 'forecast',coalesce((SELECT json_agg(f) FROM forecast f),'[]'::json),
+ 'series',coalesce((SELECT json_agg(s) FROM payback.group_series() s),'[]'::json),
  'routes',(SELECT json_agg(t ORDER BY t.source_id) FROM payback.peak_status t),
  'ts',floor(extract(epoch FROM now())),
  'accounts',(SELECT json_agg(a ORDER BY id) FROM identities a WHERE plan='plus'),

@@ -4,6 +4,8 @@ CREATE TABLE public.account_groups(account_id bigint,group_id bigint);
 CREATE TABLE public.users(id bigint,role text,status text,deleted_at timestamptz);
 INSERT INTO public.users VALUES (101,'admin','active',NULL);
 ALTER TABLE public.accounts ADD COLUMN created_at timestamptz DEFAULT now(),ADD COLUMN name varchar DEFAULT 'demo';
+CREATE TABLE public.api_keys(id bigint,group_id bigint,user_id bigint,status text,quota numeric,quota_used numeric,deleted_at timestamptz);
+INSERT INTO public.api_keys VALUES(777,201,101,'active',100,25,NULL);
 CREATE TABLE public.usage_logs(id bigint, created_at timestamptz,account_id bigint,api_key_id bigint,group_id bigint, user_id bigint DEFAULT 101, session_id text DEFAULT 'same',model text DEFAULT 'gpt-6.3-astra',inbound_endpoint text DEFAULT '/v1/responses', input_tokens int,cache_read_tokens int,output_tokens int DEFAULT 500,actual_cost numeric,duration_ms int DEFAULT 100,input_cost numeric,cache_read_cost numeric,rate_multiplier numeric DEFAULT 1);
 INSERT INTO public.groups(id,name) VALUES(201,'Plus-A'),(202,'Plus-C'),(203,'Pro');
 INSERT INTO public.accounts(id) VALUES(1),(10),(11),(12),(13),(14);

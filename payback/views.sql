@@ -47,3 +47,54 @@ CREATE TABLE IF NOT EXISTS payback.cost_history(
  changed_at timestamptz NOT NULL DEFAULT now()
 );
 GRANT SELECT, INSERT(uid,fen) ON payback.cost_history TO payback_reader;
+-- Only expose grouped amounts. The first and last buckets are clipped to
+-- the rolling range before summation.
+CREATE OR REPLACE FUNCTION payback.group_series()
+RETURNS TABLE(gid bigint,period text,slot bigint,amount numeric,plus_amount numeric)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog
+AS $fetch$
+ WITH costs AS (
+  SELECT l.group_id, l.created_at, l.actual_cost,
+         CASE WHEN a.credentials->>'plan_type'='plus' THEN l.actual_cost ELSE 0 END AS plus
+  FROM public.usage_logs l LEFT JOIN public.accounts a ON a.id=l.account_id
+  WHERE l.user_id=__OWNER__ AND l.group_id IN (__GROUP_A__,__GROUP_C__) AND l.created_at<=now()
+ ), periods(period,since,step) AS (
+  VALUES ('5h',now()-interval '5 hours',interval '30 minutes'),
+         ('today',date_trunc('day',now(),'Asia/Shanghai'),interval '1 hour'),
+         ('24h',now()-interval '24 hours',interval '1 hour'),
+         ('7d',now()-interval '168 hours',interval '1 day'),
+         ('all','-infinity'::timestamptz,interval '1 day')
+ )
+ SELECT c.group_id,p.period,extract(epoch from date_bin(p.step,c.created_at,timestamptz '2000-01-01 00:00:00+08'))::bigint,
+        sum(c.actual_cost),sum(c.plus)
+ FROM costs c JOIN periods p ON c.created_at>=p.since
+ GROUP BY 1,2,3
+$fetch$;
+REVOKE ALL ON FUNCTION payback.group_series() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION payback.group_series() TO payback_reader;
+
+-- Demand by original group, including Pro fallback. Never return the API key value.
+CREATE OR REPLACE FUNCTION payback.forecast_demand()
+RETURNS TABLE(gid bigint, h30 numeric, h1 numeric, h3 numeric, h5 numeric, requests bigint,
+              five_usd numeric,week_usd numeric,key_remaining numeric)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog
+AS $fetch$
+ WITH rate AS (
+  SELECT group_id,coalesce(sum(actual_cost) FILTER(WHERE created_at>=now()-interval '30 minutes'),0)*2 h30,coalesce(sum(actual_cost) FILTER(WHERE created_at>=now()-interval '1 hour'),0) h1,
+    coalesce(sum(actual_cost) FILTER(WHERE created_at>=now()-interval '3 hours'),0)/3 h3,
+    sum(actual_cost)/5 h5, count(*) FILTER(WHERE inbound_endpoint='/v1/responses') n
+  FROM public.usage_logs
+  WHERE group_id IN (__GROUP_A__,__GROUP_C__) AND user_id=__OWNER__ AND created_at BETWEEN now()-interval '5 hours' AND now()
+  GROUP BY group_id
+ ), limits AS (
+  SELECT group_id,CASE WHEN count(*)=1 AND min(quota)>0 THEN greatest(0,min(quota-quota_used)) END AS remaining
+  FROM public.api_keys WHERE group_id IN (__GROUP_A__,__GROUP_C__) AND user_id=__OWNER__ AND deleted_at IS NULL AND status='active'
+  GROUP BY group_id
+ )
+ SELECT p.source_id,coalesce(r.h30,0),coalesce(r.h1,0),coalesce(r.h3,0),coalesce(r.h5,0),coalesce(r.n,0),
+        p.five_usd,p.week_usd,l.remaining
+ FROM local_peak.policy p LEFT JOIN rate r ON r.group_id=p.source_id
+ LEFT JOIN limits l ON l.group_id=p.source_id WHERE p.source_id IN (__GROUP_A__,__GROUP_C__)
+$fetch$;
+REVOKE ALL ON FUNCTION payback.forecast_demand() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION payback.forecast_demand() TO payback_reader;

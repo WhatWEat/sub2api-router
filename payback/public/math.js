@@ -53,3 +53,98 @@ export function allocate(ids,mode,fen,costs={}){
  if(result.some(([,v])=>!Number.isSafeInteger(v)||v<0||v>1000000000))return null
  return result
 }
+// Split one rounded total of 1,000 tenths so the two labels always add to 100%.
+export function spendShare(rows,period,onlyPlus=false){
+ const amount=id=>rows.reduce((s,r)=>r.gid===id&&r.period===period?s+Number(onlyPlus?r.plus_amount:r.amount):s,0)
+ const a=amount('A'),c=amount('C'),total=a+c
+ const [ratioA,ratioC]=splitRatio(a,c)
+ return {a,c,total,ratioA,ratioC}
+}
+
+// Timestamps are seconds since epoch. The dashboard uses fixed UTC+8 bins.
+export function groupTimeline(series,range,now,onlyPlus=false){
+ const rows=series.filter(r=>r.period===range)
+ const day=86400
+ const step=range==='5h'?1800:range==='today'||range==='24h'?3600:day
+ const floor=t=>Math.floor((t+28800)/step)*step-28800
+ const start=range==='today'?Math.floor((now+28800)/day)*day-28800:
+  range==='all'?rows.reduce((min,r)=>Math.min(min,r.slot),floor(now)):
+  now-({'5h':18000,'24h':day,'7d':7*day})[range]
+ const first=floor(start)
+ const count=1+(floor(now)-first)/step
+ const span=Math.max(1,Math.ceil(count/30))*step
+ const slots=Array.from({length:Math.ceil(count*step/span)},(_,j)=>{
+  const t=first+j*span
+  return {t,start:Math.max(t,start),end:Math.min(now,t+span),a:0,c:0}
+ })
+ for(const r of rows){
+  const cell=slots[Math.floor((r.slot-first)/span)]
+  if(cell&&(r.gid==='A'||r.gid==='C'))cell[r.gid==='A'?'a':'c']+=Number(onlyPlus?r.plus_amount:r.amount)
+ }
+ return {slots,span}
+}
+export function splitRatio(a,b){
+ const total=a+b
+ if(!total)return [null,null]
+ const tenths=Math.round(a/total*1000)
+ return [tenths/1000,(1000-tenths)/1000]
+}
+
+// Simulate one busy session per group, reusing its current account until dry.
+// Quotas are USD equivalents from the same policy as the gateway, not invoices.
+export function firstGap(accounts,policy,now,rate,hours=12){
+ if(!(rate>0))return null
+ const stamp=v=>Date.parse(v)/1000
+ const cap=(value,reset,limit)=>{
+  if(reset<=now)return limit
+  if(value==null||!Number.isFinite(Number(value)))return 0
+  return limit*Math.max(0,Math.min(1,1-Number(value)/100))
+ }
+ const pool=accounts.filter(a=>!a.deleted&&a.enabled&&a.groups.includes(policy.gid)).map(a=>{
+  const hr=stamp(a.hreset),wr=stamp(a.dreset)
+  return {uid:a.uid,h:cap(a.h5,hr,policy.five_usd),w:cap(a.d7,wr,policy.week_usd),
+   hr:hr>now&&Number(a.h5)>0?hr:0,wr:wr>now?wr:0,blocked:stamp(a.blocked_until)||0}
+ }).sort((a,b)=>a.uid-b.uid)
+ let current=pool.find(a=>a.uid===policy.recent)
+ const available=a=>a.blocked<=clock&&a.h>1e-8&&a.w>1e-8
+ let clock=now
+ for(let minute=0;minute<hours*60;minute++,clock+=60){
+  for(const a of pool){
+   if(a.hr&&a.hr<=clock){a.h=policy.five_usd;a.hr=0}
+   if(a.wr&&a.wr<=clock){a.w=policy.week_usd;a.wr=0}
+  }
+  let demand=rate/60
+  while(demand>1e-8){
+   if(!current||!available(current))current=pool.find(available)
+   if(!current)return clock
+   if(!current.hr)current.hr=clock+18000
+   const used=Math.min(current.h,current.w,demand)
+   current.h-=used;current.w-=used;demand-=used
+   if(!available(current)){pool.splice(pool.indexOf(current),1);pool.push(current);current=null}
+  }
+ }
+ return null
+}
+export function demandForecast(accounts,policy,now){
+ const rate=.3*policy.h1+.4*policy.h3+.3*policy.h5
+ const high=Math.max(policy.h30??0,policy.h1,policy.h3,policy.h5)
+ const enough=policy.requests>=5&&rate>0
+ const gap=enough?firstGap(accounts,policy,now,rate):null
+ const stress=enough?firstGap(accounts,policy,now,high):null
+ return {rate,high,enough,gap,stress,
+   keyEnd:enough&&policy.key_remaining!=null?now+3600*policy.key_remaining/rate:null,
+   lossRate:policy.bill>0?policy.waste/policy.bill:null,
+   hitRate:policy.inputs>0?policy.hits/policy.inputs:null}
+}
+
+// Relative times come from the same report snapshot as the quota readings.
+export function resetIn(at,now) {
+  const seconds=Date.parse(at)/1000-now
+  if(!Number.isFinite(seconds))return '暂无时间'
+  if(seconds<=0)return '待更新'
+  if(seconds<60)return '不到 1 分钟'
+  const minutes=Math.ceil(seconds/60)
+  if(minutes<60)return minutes+'分'
+  if(minutes<1440)return Math.floor(minutes/60)+'时'+(minutes%60?minutes%60+'分':'')
+  return Math.floor(minutes/1440)+'天'+(minutes%1440>=60?Math.floor(minutes%1440/60)+'时':'')
+}
